@@ -140,6 +140,18 @@ module.exports = async function handler(req, res) {
       if (groqRes.status === 429) {
         return res.status(429).json({ error: "rate_limited" });
       }
+      // Si el modelo armó mal la llamada a la herramienta (Groq responde 400
+      // "tool_use_failed"), se reintenta una vez pidiendo respuesta sin herramienta.
+      if (groqRes.status === 400 && ronda < 2) {
+        const detalle = await groqRes.text().catch(() => "");
+        if (detalle.includes("tool_use_failed")) {
+          console.error("Llamada a herramienta inválida; se reintenta sin herramienta.");
+          ronda = 1;
+          continue;
+        }
+        console.error("Error del servicio de IA:", 400, detalle.slice(0, 500));
+        return res.status(502).json({ error: "El servicio de IA respondió con error (400)." });
+      }
       if (!groqRes.ok) {
         const detalle = await groqRes.text().catch(() => "");
         console.error("Error del servicio de IA:", groqRes.status, detalle.slice(0, 500));
