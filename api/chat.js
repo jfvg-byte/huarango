@@ -2,7 +2,8 @@
 // La clave se lee SOLO de la variable de entorno GROQ_API_KEY (nunca va en el código).
 
 const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
-const DEFAULT_MODEL = "llama-3.3-70b-versatile";
+// Groq retiró llama-3.3-70b-versatile; gpt-oss-120b es su mejor modelo de chat disponible.
+const DEFAULT_MODEL = "openai/gpt-oss-120b";
 // Respaldo: Vercel AI Gateway (se autentica solo con el token OIDC del proyecto, sin clave).
 const GATEWAY_URL = "https://ai-gateway.vercel.sh/v1/chat/completions";
 const GATEWAY_MODEL = "meta/llama-3.3-70b";

@@ -5,9 +5,9 @@ Huarango es un asistente de inteligencia artificial que ayuda a turistas a plane
 ## Cómo funciona
 
 - `index.html`: la página con el chat (HTML, CSS y JavaScript, sin frameworks).
-- `api/chat.js`: función serverless de Vercel. Recibe la conversación, le agrega el prompt de sistema con la base de conocimiento turística y consulta el modelo **Llama 3.3 70B** a través de la API de **Groq**.
+- `api/chat.js`: función serverless de Vercel. Recibe la conversación, le agrega el prompt de sistema con la base de conocimiento turística y consulta el modelo **GPT-OSS 120B** a través de la API de **Groq** (gratuita).
 
-La clave de Groq **no está en el código**: se configura como variable de entorno `GROQ_API_KEY` en Vercel. Opcionalmente, `GROQ_MODEL` permite cambiar el modelo (por defecto `llama-3.3-70b-versatile`).
+La clave de Groq **no está en el código**: se configura como variable de entorno `GROQ_API_KEY` en Vercel. Opcionalmente, `GROQ_MODEL` permite cambiar el modelo (por defecto `openai/gpt-oss-120b`). Si no hay clave de Groq, usa Vercel AI Gateway como respaldo.
 
 ## Publicar cambios
 
