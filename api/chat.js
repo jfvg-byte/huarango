@@ -3,6 +3,9 @@
 
 const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
 const DEFAULT_MODEL = "llama-3.3-70b-versatile";
+// Respaldo: Vercel AI Gateway (se autentica solo con el token OIDC del proyecto, sin clave).
+const GATEWAY_URL = "https://ai-gateway.vercel.sh/v1/chat/completions";
+const GATEWAY_MODEL = "meta/llama-3.3-70b";
 
 const PROMPT_DE_SISTEMA = `Eres Huarango, un asistente de inteligencia artificial especializado en turismo de la región Ica, Perú. Fuiste creado por un equipo de estudiantes de la Universidad Tecnológica del Perú (UTP), sede Ica, para el curso Introducción a las TIC.
 
@@ -80,10 +83,24 @@ module.exports = async function handler(req, res) {
     return res.status(405).json({ error: "Método no permitido. Usa POST." });
   }
 
-  const apiKey = process.env.GROQ_API_KEY;
-  if (!apiKey) {
+  // Proveedor: Groq si existe GROQ_API_KEY; si no, Vercel AI Gateway.
+  const groqKey = process.env.GROQ_API_KEY;
+  const gatewayToken =
+    process.env.AI_GATEWAY_API_KEY ||
+    req.headers["x-vercel-oidc-token"] ||
+    process.env.VERCEL_OIDC_TOKEN;
+  let url, apiKey, model;
+  if (groqKey) {
+    url = GROQ_URL;
+    apiKey = groqKey;
+    model = process.env.GROQ_MODEL || DEFAULT_MODEL;
+  } else if (gatewayToken) {
+    url = GATEWAY_URL;
+    apiKey = gatewayToken;
+    model = process.env.GATEWAY_MODEL || GATEWAY_MODEL;
+  } else {
     return res.status(500).json({
-      error: "Falta configurar la variable de entorno GROQ_API_KEY en Vercel.",
+      error: "No hay proveedor de IA configurado (GROQ_API_KEY o Vercel AI Gateway).",
     });
   }
 
@@ -96,14 +113,14 @@ module.exports = async function handler(req, res) {
   }
 
   try {
-    const groqRes = await fetch(GROQ_URL, {
+    const groqRes = await fetch(url, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: process.env.GROQ_MODEL || DEFAULT_MODEL,
+        model,
         temperature: 0.4,
         max_tokens: 700,
         messages: [{ role: "system", content: PROMPT_DE_SISTEMA }, ...historial],
@@ -115,7 +132,7 @@ module.exports = async function handler(req, res) {
     }
     if (!groqRes.ok) {
       const detalle = await groqRes.text().catch(() => "");
-      console.error("Error de Groq:", groqRes.status, detalle.slice(0, 500));
+      console.error("Error del servicio de IA:", groqRes.status, detalle.slice(0, 500));
       return res
         .status(502)
         .json({ error: `El servicio de IA respondió con error (${groqRes.status}).` });
