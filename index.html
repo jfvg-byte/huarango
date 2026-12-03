@@ -142,6 +142,7 @@
   }
   .msg.error { background: #fdecea; color: #8a2a1d; }
   .msg.pensando { color: var(--marron-suave); font-style: italic; }
+  .herramienta { align-self: flex-start; margin-top: -6px; font-size: .78rem; color: var(--acento); background: #e8f3f0; border-radius: 999px; padding: 3px 10px; }
   .msg p { margin: 0 0 8px; }
   .msg p:last-child, .msg ul:last-child, .msg ol:last-child { margin-bottom: 0; }
   .msg ul, .msg ol { margin: 0 0 8px; padding-left: 20px; }
@@ -316,6 +317,7 @@
       <button type="button">¿Qué bodegas de pisco visitar?</button>
       <button type="button">¿Cómo voy a las Islas Ballestas?</button>
       <button type="button">¿Qué comida típica pruebo?</button>
+      <button type="button">Calcula mi presupuesto: 2 adultos y un niño de 10 años en Huacachina y Paracas</button>
     </div>
 
     <form id="formulario">
@@ -437,6 +439,13 @@
         if (!data || typeof data.text !== "string") throw new Error("Respuesta vacía");
         historial.push({ role: "assistant", content: data.text });
         agregarMensaje("bot", data.text);
+        if (Array.isArray(data.herramientas) && data.herramientas.includes("calcular_presupuesto")) {
+          const chip = document.createElement("div");
+          chip.className = "herramienta";
+          chip.textContent = "🧮 Calculado con la herramienta de presupuesto";
+          $mensajes.appendChild(chip);
+          $mensajes.scrollTop = $mensajes.scrollHeight;
+        }
       }
     } catch (e) {
       pensando.remove();

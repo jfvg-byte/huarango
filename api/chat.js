@@ -1,6 +1,8 @@
 // Huarango - función serverless de Vercel que conecta el chat con Groq.
 // La clave se lee SOLO de la variable de entorno GROQ_API_KEY (nunca va en el código).
 
+const { DEFINICION, calcularPresupuesto } = require("../lib/presupuesto");
+
 const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
 // Groq retiró llama-3.3-70b-versatile; gpt-oss-120b es su mejor modelo de chat disponible.
 const DEFAULT_MODEL = "openai/gpt-oss-120b";
@@ -20,6 +22,7 @@ REGLAS
 - Solo hablas de turismo en la región Ica. Si te preguntan otra cosa, explícalo con amabilidad en una frase y ofrece ayuda con el viaje.
 - Usa la BASE DE CONOCIMIENTO. Presenta los precios como referenciales y recomienda confirmarlos con el operador. Si no sabes un dato, dilo; nunca inventes precios, horarios, teléfonos ni nombres de negocios.
 - No puedes hacer reservas ni pagos. Indica que se reserva con agencias u operadores formales.
+- Para cualquier presupuesto, total o suma de costos de varias actividades o personas, usa SIEMPRE la herramienta calcular_presupuesto y presenta solo las cifras que devuelve. No hagas sumas por tu cuenta ni agregues costos de transporte, comida o alojamiento; indica que no están incluidos.
 - Da consejos de seguridad cuando aplique: operadores formales, cinturón en los tubulares, bloqueador, agua.
 
 BASE DE CONOCIMIENTO (precios referenciales, noviembre de 2026)
@@ -114,37 +117,65 @@ module.exports = async function handler(req, res) {
   }
 
   try {
-    const groqRes = await fetch(url, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model,
-        temperature: 0.4,
-        max_tokens: 700,
-        messages: [{ role: "system", content: PROMPT_DE_SISTEMA }, ...historial],
-      }),
-    });
+    const messages = [{ role: "system", content: PROMPT_DE_SISTEMA }, ...historial];
+    const herramientas = [];
+    // Hasta 3 rondas: el modelo puede pedir la herramienta, recibir el resultado y responder.
+    for (let ronda = 0; ronda < 3; ronda++) {
+      const groqRes = await fetch(url, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model,
+          temperature: 0.4,
+          max_tokens: 700,
+          messages,
+          tools: [DEFINICION],
+          tool_choice: ronda < 2 ? "auto" : "none",
+        }),
+      });
 
-    if (groqRes.status === 429) {
-      return res.status(429).json({ error: "rate_limited" });
-    }
-    if (!groqRes.ok) {
-      const detalle = await groqRes.text().catch(() => "");
-      console.error("Error del servicio de IA:", groqRes.status, detalle.slice(0, 500));
-      return res
-        .status(502)
-        .json({ error: `El servicio de IA respondió con error (${groqRes.status}).` });
-    }
+      if (groqRes.status === 429) {
+        return res.status(429).json({ error: "rate_limited" });
+      }
+      if (!groqRes.ok) {
+        const detalle = await groqRes.text().catch(() => "");
+        console.error("Error del servicio de IA:", groqRes.status, detalle.slice(0, 500));
+        return res
+          .status(502)
+          .json({ error: `El servicio de IA respondió con error (${groqRes.status}).` });
+      }
 
-    const data = await groqRes.json();
-    const text = data?.choices?.[0]?.message?.content?.trim();
-    if (!text) {
-      return res.status(502).json({ error: "El servicio de IA no devolvió respuesta." });
+      const data = await groqRes.json();
+      const msg = data?.choices?.[0]?.message || {};
+      const llamadas = Array.isArray(msg.tool_calls) ? msg.tool_calls : [];
+
+      if (llamadas.length === 0) {
+        const text = (msg.content || "").trim();
+        if (!text) {
+          return res.status(502).json({ error: "El servicio de IA no devolvió respuesta." });
+        }
+        return res.status(200).json({ text, herramientas });
+      }
+
+      // Ejecutar las herramientas pedidas y devolver sus resultados al modelo.
+      messages.push({ role: "assistant", content: msg.content || "", tool_calls: llamadas });
+      for (const llamada of llamadas) {
+        let resultado;
+        if (llamada.function?.name === "calcular_presupuesto") {
+          let args = {};
+          try { args = JSON.parse(llamada.function.arguments || "{}"); } catch { /* argumentos inválidos */ }
+          resultado = calcularPresupuesto(args);
+          herramientas.push("calcular_presupuesto");
+        } else {
+          resultado = { error: "Herramienta no disponible." };
+        }
+        messages.push({ role: "tool", tool_call_id: llamada.id, content: JSON.stringify(resultado) });
+      }
     }
-    return res.status(200).json({ text });
+    return res.status(502).json({ error: "El servicio de IA no completó la respuesta." });
   } catch (err) {
     console.error("Fallo al llamar a Groq:", err);
     return res.status(502).json({ error: "No se pudo contactar al servicio de IA." });
